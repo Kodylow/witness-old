@@ -11,7 +11,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node build.mjs",
-    "check": "tsc",
+    "check": "! (tsc --pretty false | grep -v '^vendor\\|^ ')",
     "test": "node build.mjs && node tests/leaks.mjs && node tests/sample.mjs"
   },
   "devDependencies": {

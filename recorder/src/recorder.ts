@@ -12,6 +12,8 @@ const SEND_EVERY = 5000;
 const SLICE_MS = 6;
 /** Waiting events past this mean the network or Witness is gone: recording ends rather than use the visitor's memory. */
 const MAX_WAITING = 4 << 20;
+/** Browsers allow 64 KB in all for requests that outlive their page. */
+const CLOSING_BYTES = 58_000;
 const VISIT_GAP = 30 * 60_000;
 const PICTURES = "img,picture,video,audio,canvas,iframe,object,embed";
 const BIND = `__witness${Math.random().toString(36).slice(2, 8)}`;
@@ -54,6 +56,9 @@ function start(g: WitnessGlobal): void {
   let seq = 0;
   let failures = 0;
   let sending = false;
+  let pictured = false;
+  /** The picture has a hole, so it needs taking again before more changes to it mean anything. */
+  let torn = false;
   /** A visit: this tab, until it has been quiet for half an hour. Nothing outlives the tab, so nothing links two visits. */
   const session = (() => {
     const fresh = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -125,6 +130,8 @@ function start(g: WitnessGlobal): void {
           yield;
           yield* nodeJson(e.data.node, out);
           add(`{"k":"e","m":{"type":2,"timestamp":${e.timestamp},"data":{"initialOffset":${JSON.stringify(e.data.initialOffset)},"node":${out.join("")}}}}`);
+          // A picture is too big to send while the page closes, so it goes as soon as it's ready.
+          pictured = true;
         } else if (e) add(`{"k":"e","m":${JSON.stringify(e)}}`);
       }
       yield;
@@ -136,7 +143,12 @@ function start(g: WitnessGlobal): void {
     const end = performance.now() + budget;
     try {
       working ??= work();
-      while (live && performance.now() < end) if (working!.next().done) return void (working = null);
+      while (live && performance.now() < end) {
+        if (!working!.next().done) continue;
+        working = null;
+        if (pictured) void send();
+        return;
+      }
     } catch {
       // Something here couldn't be read safely, so none of it goes.
       stop();
@@ -156,7 +168,14 @@ function start(g: WitnessGlobal): void {
 
   async function send(leaving = false): Promise<void> {
     if (!allowed() || !ready.length || (sending && !leaving)) return;
-    const lines = ready;
+    let lines = ready;
+    pictured = false;
+    if (leaving && readyBytes > CLOSING_BYTES) {
+      // A closing page may send little. What happened matters more than the last of the picture.
+      lines = lines.filter((l) => l.startsWith('{"k":"p"'));
+      while (lines.length && lines.reduce((n, l) => n + l.length, 0) > CLOSING_BYTES) lines = lines.slice(lines.length >> 1);
+      torn = true;
+    }
     ready = [];
     readyBytes = 0;
     sending = true;
@@ -171,7 +190,7 @@ function start(g: WitnessGlobal): void {
       }
       // Compressing takes a moment, and the page may have moved somewhere off limits meanwhile.
       if (!allowed()) return;
-      const res = await quietFetch(`${cfg.endpoint}/i`, { method: "POST", body, headers: { "content-type": type }, keepalive: leaving && text.length < 60_000, credentials: "omit", referrerPolicy: "no-referrer" });
+      const res = await quietFetch(`${cfg.endpoint}/i`, { method: "POST", body, headers: { "content-type": type }, keepalive: leaving, credentials: "omit", referrerPolicy: "no-referrer" });
       if (!res.ok) throw 0;
       failures = 0;
     } catch {
@@ -244,7 +263,11 @@ function start(g: WitnessGlobal): void {
 
   timer = window.setInterval(() => void send(), SEND_EVERY);
   const leave = () => {
-    if (document.visibilityState !== "hidden") return;
+    if (document.visibilityState !== "hidden") {
+      if (torn && allowed()) record.takeFullSnapshot(true);
+      torn = false;
+      return;
+    }
     run(20);
     void send(true);
   };

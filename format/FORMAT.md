@@ -24,7 +24,7 @@ The route has checked only size, type and that the browser says the request is s
 | `project`, `release` | From the app's config. `release` is the deployed version, for the fix check |
 | `session` | 24 hex digits. One visit: one tab, until half an hour without a send |
 | `page` | One page load within the visit |
-| `seq` | 0, 1, 2… within `page`. `(session, page, seq)` is unique, so ignore repeats. A gap means a lost batch |
+| `seq` | 0, 1, 2… within `page`. `(session, page, seq)` is unique, so ignore repeats. A gap means a lost batch. A closing page may leave out the end of the picture |
 | `start` | When the page load began. Order a visit's pages by this |
 | `route` | Where the page load began, as a route such as `/towns/:slug` |
 | `device` | `phone`, `tablet` or `desktop` |
