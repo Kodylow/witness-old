@@ -1,0 +1,24 @@
+{
+  "name": "witness-replay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Self-hosted session replay that masks everything in the browser and leads from a problem to its fix.",
+  "license": "MIT",
+  "repository": "github:kodylow/witness",
+  "type": "module",
+  "exports": { "./server": { "types": "./server/src/index.ts", "default": "./dist/server.js" } },
+  "files": ["dist", "server/src", "recorder/src"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc",
+    "test": "node build.mjs && node tests/leaks.mjs && node tests/sample.mjs"
+  },
+  "devDependencies": {
+    "@rrweb/record": "2.4.2",
+    "@rrweb/replay": "2.4.2",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
